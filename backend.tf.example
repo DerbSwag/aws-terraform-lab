@@ -1,0 +1,9 @@
+terraform {
+  backend "s3" {
+    bucket         = "REPLACE_WITH_STATE_BUCKET"
+    key            = "aws-terraform-lab/app/terraform.tfstate"
+    region         = "ap-southeast-1"
+    dynamodb_table = "REPLACE_WITH_LOCK_TABLE"
+    encrypt        = true
+  }
+}

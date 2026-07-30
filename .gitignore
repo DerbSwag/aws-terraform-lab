@@ -3,5 +3,6 @@
 *.tfstate.backup
 *.tfvars
 !*.tfvars.example
+backend.tf
 .terraform.lock.hcl
 crash.log

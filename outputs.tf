@@ -9,8 +9,8 @@ output "instance_public_dns" {
 }
 
 output "app_url" {
-  description = "FastAPI application URL"
-  value       = "http://${aws_instance.app.public_ip}:8000"
+  description = "Application URL through the Nginx public entry point"
+  value       = "http://${aws_instance.app.public_ip}"
 }
 
 output "vpc_id" {

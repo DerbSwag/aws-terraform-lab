@@ -1,0 +1,4 @@
+aws_region        = "ap-southeast-1"
+project_name      = "devops-lab"
+state_bucket_name = "devops-lab-terraform-state-123456789012"
+lock_table_name   = "devops-lab-terraform-locks"

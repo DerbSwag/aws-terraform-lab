@@ -20,8 +20,16 @@ jobs:
       - name: Terraform fmt
         run: terraform fmt -check -recursive
 
-      - name: Terraform init
+      - name: Terraform init app stack
         run: terraform init -backend=false
 
-      - name: Terraform validate
+      - name: Terraform validate app stack
+        run: terraform validate
+
+      - name: Terraform init remote state stack
+        working-directory: remote-state
+        run: terraform init -backend=false
+
+      - name: Terraform validate remote state stack
+        working-directory: remote-state
         run: terraform validate

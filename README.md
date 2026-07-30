@@ -1,155 +1,188 @@
-﻿# ☁️ AWS Terraform Lab
+# AWS Terraform Lab
 
-Infrastructure as Code (IaC) project — Deploy a production-like FastAPI application on AWS using Terraform.
+Hands-on AWS Infrastructure-as-Code lab using Terraform to provision a small FastAPI application environment on AWS.
 
-![Terraform](https://img.shields.io/badge/Terraform-7B42BC?style=for-the-badge&logo=terraform&logoColor=white)
-![AWS](https://img.shields.io/badge/AWS-232F3E?style=for-the-badge&logo=amazon-aws&logoColor=white)
-![Docker](https://img.shields.io/badge/Docker-2496ED?style=for-the-badge&logo=docker&logoColor=white)
-![Nginx](https://img.shields.io/badge/Nginx-009639?style=for-the-badge&logo=nginx&logoColor=white)
+This is a learning lab, not a production system. The goal is to practice practical AWS and Terraform fundamentals with public-safe documentation.
 
+## Current Scope
 
-## 📈 Results
+Validated resources:
 
-| Metric | Value |
-|--------|-------|
-| Deployment time | terraform apply → **full stack in <5 min** |
-| Monthly cost | **~\** (free tier eligible) / ~\ after |
-| Infrastructure | VPC + Subnet + SG + EC2 + Docker + Nginx + FastAPI |
-| Reproducibility | Destroy and recreate identical infra in minutes |
-| Security | SSH restricted to allowed CIDR, no secrets in code |
-| CI validation | terraform fmt + validate on every push |
+- VPC
+- Public subnet
+- Internet Gateway
+- Public route table
+- Security Group
+- EC2 Ubuntu instance
+- Docker and Docker Compose bootstrap through EC2 user data
+- FastAPI container
+- Nginx reverse proxy container
+- Terraform outputs for public IP, public DNS, app URL, and VPC ID
+- GitHub Actions checks for Terraform formatting and validation
+- Gitleaks secret scanning
 
----
-## 🏗️ Architecture
+## Current Architecture
 
-```
-┌─────────────────────────────────────────────────┐
-│                    AWS Cloud                     │
-│  ┌─────────────────────────────────────────┐    │
-│  │           VPC (10.0.0.0/16)             │    │
-│  │  ┌──────────────────────────────────┐   │    │
-│  │  │    Public Subnet (10.0.1.0/24)   │   │    │
-│  │  │                                  │   │    │
-│  │  │  ┌────────────────────────┐      │   │    │
-│  │  │  │   EC2 (t3.micro)      │      │   │    │
-│  │  │  │  ┌──────────────────┐ │      │   │    │
-│  │  │  │  │ Docker           │ │      │   │    │
-│  │  │  │  │  ├── Nginx :80   │ │      │   │    │
-│  │  │  │  │  └── FastAPI:8000│ │      │   │    │
-│  │  │  │  └──────────────────┘ │      │   │    │
-│  │  │  └────────────────────────┘      │   │    │
-│  │  └──────────────────────────────────┘   │    │
-│  │              ↕ Internet Gateway          │    │
-│  └─────────────────────────────────────────┘    │
-└─────────────────────────────────────────────────┘
-         ↕
-
-```mermaid
-graph TD
-    Internet[🌐 Internet] --> IGW[Internet Gateway]
-    IGW --> VPC[VPC 10.0.0.0/16]
-    VPC --> Subnet[Public Subnet 10.0.1.0/24]
-    Subnet --> EC2[EC2 t3.micro - Ubuntu]
-    EC2 --> Docker[Docker]
-    Docker --> Nginx[Nginx :80]
-    Docker --> FastAPI[FastAPI :8000]
-    SG[Security Group] --> |SSH 22, HTTP 80, 8000| EC2
+```text
+Internet
+  |
+  v
+Internet Gateway
+  |
+  v
+VPC
+  |
+  v
+Public Subnet
+  |
+  v
+EC2 Ubuntu
+  |
+  +-- Docker Compose
+        |
+        +-- Nginx :80
+        +-- FastAPI :8000 internal to the instance/container runtime
 ```
 
+Public access:
 
-    🌐 Internet → http://PUBLIC_IP
-```
+- HTTP: port `80`
+- SSH: port `22`, restricted by `allowed_ssh_cidr`
 
-## 📁 Project Structure
+Port `8000` is not opened publicly. Nginx is the public entry point.
 
-```
+## Project Structure
+
+```text
 aws-terraform-lab/
-├── main.tf                    # VPC + Subnet + SG + EC2
-├── variables.tf               # Input variables
-├── outputs.tf                 # Output values (IP, URL)
-├── terraform.tfvars.example   # Config template
-├── scripts/
-│   └── user_data.sh           # EC2 bootstrap (Docker + FastAPI + Nginx)
-├── .gitignore
-└── README.md
+|-- main.tf
+|-- variables.tf
+|-- outputs.tf
+|-- terraform.tfvars.example
+|-- scripts/
+|   `-- user_data.sh
+|-- .github/
+|   `-- workflows/
+|       |-- gitleaks.yml
+|       `-- terraform.yml
+|-- INCIDENTS.md
+`-- README.md
 ```
 
-## 🚀 Quick Start
+## Prerequisites
 
-### Prerequisites
-- [Terraform](https://terraform.io) >= 1.5
-- AWS account + CLI configured
-- SSH key pair in target region
+- Terraform >= 1.5
+- AWS account
+- AWS CLI credentials configured locally
+- Existing EC2 key pair in the target AWS region
+- Your public IP address for SSH allow-listing
 
-### Deploy
+## Configure
 
 ```bash
-# 1. Clone
-git clone https://github.com/DerbSwag/aws-terraform-lab.git
-cd aws-terraform-lab
-
-# 2. Configure
 cp terraform.tfvars.example terraform.tfvars
-# Edit terraform.tfvars with your values
+```
 
-# 3. Deploy
+Edit `terraform.tfvars`:
+
+```hcl
+aws_region       = "ap-southeast-1"
+project_name     = "devops-lab"
+instance_type    = "t3.micro"
+key_name         = "YOUR_KEY_PAIR_NAME"
+allowed_ssh_cidr = "YOUR_PUBLIC_IP/32"
+```
+
+Do not use `0.0.0.0/0` for SSH.
+
+## Deploy
+
+```bash
 terraform init
+terraform fmt -recursive
+terraform validate
 terraform plan
 terraform apply
 ```
 
-### Access
+## Access
 
 ```bash
-# Get the app URL
 terraform output app_url
+terraform output instance_public_ip
+```
 
-# SSH into instance
+SSH:
+
+```bash
 ssh -i your-key.pem ubuntu@$(terraform output -raw instance_public_ip)
 ```
 
-### Destroy
+## Destroy
 
 ```bash
 terraform destroy
 ```
 
-## ⚙️ What Gets Created
+Destroy after testing to avoid unnecessary AWS cost.
 
-| Resource | Details |
-|----------|---------|
-| **VPC** | 10.0.0.0/16 with DNS support |
-| **Public Subnet** | 10.0.1.0/24 with auto-assign public IP |
-| **Internet Gateway** | Full internet access |
-| **Security Group** | SSH (22) + HTTP (80) + FastAPI (8000) |
-| **EC2 Instance** | Ubuntu 24.04, t3.micro, 20GB gp3 |
-| **Docker** | Auto-installed via user_data |
-| **FastAPI + Nginx** | Auto-deployed via Docker Compose |
+## Security Notes
 
-## 🔒 Security
+- SSH is restricted by `allowed_ssh_cidr`.
+- `terraform.tfvars` is ignored by Git.
+- Terraform state files are ignored by Git.
+- No credentials should be committed.
+- The app is exposed through Nginx on port `80`; FastAPI port `8000` is not public.
 
-- SSH restricted to `allowed_ssh_cidr` (configure your IP)
-- No secrets in code — use `terraform.tfvars` (gitignored)
-- Egress open for package installation
+## CI
 
-## 🗺️ Roadmap
+GitHub Actions runs:
 
-- [ ] Add RDS (PostgreSQL)
-- [ ] Add S3 bucket for static files
-- [ ] Add ALB (Application Load Balancer)
-- [ ] Add Route53 DNS
-- [ ] Add Terraform remote state (S3 + DynamoDB)
-- [ ] Add monitoring (CloudWatch / Prometheus)
-- [ ] Multi-AZ deployment
+- `terraform fmt -check -recursive`
+- `terraform init -backend=false`
+- `terraform validate`
+- Gitleaks secret scan
 
-## 📝 Part of DevOps Learning Path
+## Current Limitations
 
-This project is part of my journey from **IT Infrastructure Engineer → DevOps Engineer**.
+- Single public subnet.
+- Single EC2 instance.
+- No ALB yet.
+- No RDS yet.
+- No private subnets yet.
+- No remote backend yet.
+- No Route 53 integration yet.
+- No CloudWatch dashboard/alarms yet.
 
-See also:
-- [DevOps FastAPI Lab](https://github.com/DerbSwag/Devops-fastapi-lab) — K8s + GitOps + Monitoring
-- [IT Automation Toolkit](https://github.com/DerbSwag/IT-Automation-Toolkit) — GLPI + PowerShell
+## Roadmap
 
-## 📄 License
+Recommended next steps:
+
+1. Add remote state with S3 and DynamoDB.
+2. Add ALB and move HTTP entry point from EC2 public IP to ALB DNS.
+3. Add private subnets.
+4. Add RDS PostgreSQL in private subnets.
+5. Restrict EC2 inbound traffic to ALB security group.
+6. Add CloudWatch logs and alarms.
+7. Add architecture diagram and cost notes.
+
+## Learning Outcome
+
+This lab supports the path from infrastructure operations to Cloud/DevOps by practicing:
+
+- Terraform resource modeling
+- AWS networking basics
+- EC2 bootstrap automation
+- Security group design
+- CI validation for IaC
+- Public-safe portfolio documentation
+
+## Related Projects
+
+- [DevOps FastAPI Lab](https://github.com/DerbSwag/Devops-fastapi-lab)
+- [Proxmox k3s Infrastructure Lab](https://github.com/DerbSwag/proxmox-k8s-infra)
+- [IT Automation Toolkit](https://github.com/DerbSwag/IT-Automation-Toolkit)
+
+## License
 
 MIT

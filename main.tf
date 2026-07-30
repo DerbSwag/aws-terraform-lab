@@ -1,10 +1,11 @@
 # ============================================
-# AWS Terraform Lab — Main Configuration
+# AWS Terraform Lab - Main Configuration
 # Deploy: VPC + EC2 + Security Group + FastAPI
 # ============================================
 
 terraform {
   required_version = ">= 1.5.0"
+
   required_providers {
     aws = {
       source  = "hashicorp/aws"
@@ -23,12 +24,17 @@ resource "aws_vpc" "main" {
   enable_dns_hostnames = true
   enable_dns_support   = true
 
-  tags = { Name = "${var.project_name}-vpc" }
+  tags = {
+    Name = "${var.project_name}-vpc"
+  }
 }
 
 resource "aws_internet_gateway" "main" {
   vpc_id = aws_vpc.main.id
-  tags   = { Name = "${var.project_name}-igw" }
+
+  tags = {
+    Name = "${var.project_name}-igw"
+  }
 }
 
 resource "aws_subnet" "public" {
@@ -37,7 +43,9 @@ resource "aws_subnet" "public" {
   availability_zone       = "${var.aws_region}a"
   map_public_ip_on_launch = true
 
-  tags = { Name = "${var.project_name}-public-subnet" }
+  tags = {
+    Name = "${var.project_name}-public-subnet"
+  }
 }
 
 resource "aws_route_table" "public" {
@@ -48,7 +56,9 @@ resource "aws_route_table" "public" {
     gateway_id = aws_internet_gateway.main.id
   }
 
-  tags = { Name = "${var.project_name}-public-rt" }
+  tags = {
+    Name = "${var.project_name}-public-rt"
+  }
 }
 
 resource "aws_route_table_association" "public" {
@@ -77,14 +87,6 @@ resource "aws_security_group" "app" {
     cidr_blocks = ["0.0.0.0/0"]
   }
 
-  ingress {
-    description = "FastAPI"
-    from_port   = 8000
-    to_port     = 8000
-    protocol    = "tcp"
-    cidr_blocks = ["0.0.0.0/0"]
-  }
-
   egress {
     from_port   = 0
     to_port     = 0
@@ -92,7 +94,9 @@ resource "aws_security_group" "app" {
     cidr_blocks = ["0.0.0.0/0"]
   }
 
-  tags = { Name = "${var.project_name}-sg" }
+  tags = {
+    Name = "${var.project_name}-sg"
+  }
 }
 
 # ===== EC2 Instance =====
@@ -109,9 +113,9 @@ data "aws_ami" "ubuntu" {
 resource "aws_instance" "app" {
   ami                    = data.aws_ami.ubuntu.id
   instance_type          = var.instance_type
+  key_name               = var.key_name
   subnet_id              = aws_subnet.public.id
   vpc_security_group_ids = [aws_security_group.app.id]
-  key_name               = var.key_name
 
   user_data = templatefile("${path.module}/scripts/user_data.sh", {
     app_port = 8000
@@ -122,5 +126,7 @@ resource "aws_instance" "app" {
     volume_type = "gp3"
   }
 
-  tags = { Name = "${var.project_name}-app" }
+  tags = {
+    Name = "${var.project_name}-app"
+  }
 }

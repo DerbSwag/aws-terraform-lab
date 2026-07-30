@@ -2,54 +2,64 @@
 
 ## Project Overview
 
-AWS Infrastructure as Code with Terraform — deploys a production-like FastAPI application on AWS (VPC + EC2 + Docker + Nginx).
+AWS Infrastructure-as-Code learning lab using Terraform.
+
+Current scope:
+
+- VPC
+- Public subnet
+- Internet Gateway
+- Route table
+- Security Group
+- EC2 Ubuntu instance
+- Docker Compose bootstrap
+- FastAPI and Nginx containers
+
+This is a hands-on AWS IaC lab, not a production system.
 
 ## Tech Stack
 
-- Terraform (HCL) >= 1.5 — infrastructure as code
-- AWS — VPC, EC2, Security Groups, Internet Gateway
-- Docker + Docker Compose — application runtime
-- Bash — EC2 user_data bootstrap script
-- GitHub Actions — CI (terraform validate + plan)
+- Terraform HCL
+- AWS VPC, EC2, Security Groups, Internet Gateway
+- Docker and Docker Compose
+- Bash user data
+- GitHub Actions
 
 ## Architecture
 
+```text
+main.tf                  -> VPC, subnet, route table, security group, EC2
+variables.tf             -> input variables
+outputs.tf               -> public IP, DNS, app URL, VPC ID
+terraform.tfvars.example -> safe configuration template
+scripts/user_data.sh     -> EC2 bootstrap script
+.github/workflows/       -> CI and secret scanning
 ```
-main.tf                   → VPC + Subnet + Security Group + EC2 instance
-variables.tf              → Input variables (region, instance type, SSH CIDR, key name)
-outputs.tf                → Output values (public IP, app URL)
-terraform.tfvars.example  → Config template (copy to terraform.tfvars)
-scripts/
-  user_data.sh            → EC2 bootstrap: install Docker, deploy FastAPI + Nginx
-.github/workflows/        → CI pipeline
-```
-
-## Conventions
-
-- Single flat module (no nested modules yet)
-- Variables with descriptive names and defaults where safe
-- `terraform.tfvars` for environment-specific values (gitignored)
-- Use `.example` suffix for config templates
-- Tags on all AWS resources
 
 ## Commands
 
-- Init: `terraform init`
-- Plan: `terraform plan`
-- Apply: `terraform apply`
-- Destroy: `terraform destroy`
-- Get URL: `terraform output app_url`
-- SSH: `ssh -i your-key.pem ubuntu@$(terraform output -raw instance_public_ip)`
+```bash
+terraform init
+terraform fmt -recursive
+terraform validate
+terraform plan
+terraform apply
+terraform destroy
+```
 
 ## Security Rules
 
-- SSH restricted to `allowed_ssh_cidr` variable (never 0.0.0.0/0 in production)
-- No secrets in code — use `terraform.tfvars` (gitignored)
-- State file should be remote (S3 + DynamoDB) for team use
+- Do not commit `terraform.tfvars`.
+- Do not commit Terraform state files.
+- Do not use `0.0.0.0/0` for SSH.
+- Keep FastAPI port `8000` private; expose the app through Nginx on port `80`.
+- Prefer remote state before team or multi-machine use.
 
-## Important Notes
+## Roadmap
 
-- EC2: Ubuntu 24.04, t3.micro, 20GB gp3
-- VPC CIDR: 10.0.0.0/16, Public Subnet: 10.0.1.0/24
-- Ports open: 22 (SSH), 80 (HTTP/Nginx), 8000 (FastAPI)
-- user_data.sh auto-installs Docker and deploys app on first boot
+- Add Terraform remote state with S3 and DynamoDB.
+- Add ALB.
+- Add private subnets.
+- Add RDS PostgreSQL.
+- Add CloudWatch logs and alarms.
+- Update README architecture after each major change.

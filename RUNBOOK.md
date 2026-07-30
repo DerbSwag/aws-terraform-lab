@@ -121,3 +121,4 @@ Do not delete the S3 state bucket or DynamoDB lock table before the app stack is
 - `README.md` - architecture, setup, and learning notes
 - `backend.tf.example` - S3 backend template
 - `remote-state/` - bootstrap stack for S3 state and DynamoDB locking
+- `docs/AWS_TERRAFORM_EXECUTION_PLAN.md` - planned execution path from AWS account setup to ALB/RDS

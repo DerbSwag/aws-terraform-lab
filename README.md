@@ -248,6 +248,10 @@ Recommended next steps:
 5. Add CloudWatch logs and alarms.
 6. Add architecture diagram and cost notes.
 
+Execution plan:
+
+- [AWS Terraform Execution Plan](docs/AWS_TERRAFORM_EXECUTION_PLAN.md)
+
 ## Learning Outcome
 
 This lab supports the path from infrastructure operations to Cloud/DevOps by practicing:

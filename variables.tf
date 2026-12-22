@@ -11,12 +11,12 @@ variable "instance_type" {
 }
 
 variable "project_name" {
-  description = "Resource name prefix (lowercase, up to 20 characters)"
+  description = "Resource name prefix (lowercase, up to 20 characters, excluding ALB reserved internal- prefix)"
   type        = string
   default     = "devops-lab"
   validation {
-    condition     = can(regex("^[a-z][a-z0-9-]{0,18}[a-z0-9]$|^[a-z]$", var.project_name))
-    error_message = "Use 1–20 lowercase letters, digits or hyphens; start with a letter and end with a letter or digit."
+    condition     = can(regex("^[a-z][a-z0-9-]{0,18}[a-z0-9]$|^[a-z]$", var.project_name)) && !startswith("${var.project_name}-alb", "internal-")
+    error_message = "Use 1–20 lowercase letters, digits or hyphens; start with a letter and end with a letter or digit. The resulting ALB name must not begin with internal-."
   }
 }
 

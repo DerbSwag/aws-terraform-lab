@@ -35,7 +35,7 @@ flowchart TB
 - Session Manager replaces inbound SSH and EC2 key pairs. An EC2 instance profile has the standard SSM core policy and permission to create streams/write logs only in the app log group.
 - IMDSv2 is required, hop limit is one, and the EC2 root EBS volume is encrypted.
 - Nginx is the only published container port. PostgreSQL and FastAPI use the internal Compose network; the database password is generated on the instance. The target group probes the database-backed `/readyz` endpoint.
-- CloudWatch receives container logs through Docker's `awslogs` driver (14-day retention), three alarms for target health, target 5xx and EC2 status, and a dashboard for those workload signals and CPU. Optional existing SNS topic ARNs enable notifications.
+- CloudWatch receives container logs through Docker's `awslogs` driver (14-day retention), three alarms for target health, target 5xx and EC2 status, and a dashboard with four widgets: ALB healthy targets, target 5xx, EC2 CPU and EC2 status-check failures. Optional existing SNS topic ARNs enable notifications.
 
 ## Local validation (no AWS credentials required)
 
@@ -51,7 +51,7 @@ terraform -chdir=remote-state init -backend=false
 terraform -chdir=remote-state validate
 ```
 
-The tests explicitly use mocked providers and plan only: two-AZ topology, private EC2, ALB ingress, IAM/log scope, CloudWatch, and rejection of unrestricted HTTP or invalid subnet overlap/containment. The bootstrap check renders the shell template and validates Bash and Compose configuration without starting containers. See [remediation and validation](docs/REMEDIATION.md) for recorded results and limits.
+The seven tests explicitly use mocked providers and plan only: two-AZ topology, private EC2, ALB ingress, IAM/log scope, all four dashboard metrics, and rejection of unrestricted HTTP, invalid subnet overlap/containment and reserved ALB names. The bootstrap check renders the shell template and validates Bash and Compose configuration without starting containers. See [remediation and validation](docs/REMEDIATION.md) for local results, remote CI evidence and limits.
 
 ## Configuration
 
@@ -68,7 +68,7 @@ instance_type     = "t3.micro"
 allowed_http_cidr = "203.0.113.10/32" # Replace with your public IP.
 ```
 
-The default subnet CIDRs are public `10.0.1.0/24`, `10.0.2.0/24` and private `10.0.11.0/24`, `10.0.12.0/24` in `10.0.0.0/16`. If changing them, use four non-overlapping subnets within the VPC; public subnets must be at least /27. `allowed_http_cidr` must be a /24 or narrower. The optional `app_image` accepts a tag or immutable digest of the public FastAPI lab image; its default `latest` is mutable.
+The default subnet CIDRs are public `10.0.1.0/24`, `10.0.2.0/24` and private `10.0.11.0/24`, `10.0.12.0/24` in `10.0.0.0/16`. If changing them, use four non-overlapping subnets within the VPC; public subnets must be at least /27. `allowed_http_cidr` must be a /24 or narrower. `project_name` must not equal `internal` or begin with `internal-` because AWS reserves that ALB prefix. Both `*.tfvars` and `*.tfvars.json` are ignored. The optional `app_image` accepts a tag or immutable digest of the public FastAPI lab image; its default `latest` is mutable.
 
 Before any real deployment, review an actual AWS plan, resource quotas, cost, and operator permissions. The [execution plan](docs/AWS_TERRAFORM_EXECUTION_PLAN.md) and [runbook](RUNBOOK.md) provide the future verification sequence.
 

@@ -77,6 +77,13 @@ resource "aws_cloudwatch_dashboard" "app" {
           title   = "EC2 CPU utilization", region = var.aws_region, period = 300, stat = "Average"
           metrics = [["AWS/EC2", "CPUUtilization", "InstanceId", aws_instance.app.id]]
         }
+      },
+      {
+        type = "metric", x = 12, y = 6, width = 12, height = 6
+        properties = {
+          title   = "EC2 status check failures", region = var.aws_region, period = 60, stat = "Maximum"
+          metrics = [["AWS/EC2", "StatusCheckFailed", "InstanceId", aws_instance.app.id]]
+        }
       }
     ]
   })

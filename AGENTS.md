@@ -31,7 +31,7 @@ Commit provider lock files; avoid committing local Terraform artifacts. Update R
 ## Security Rules
 
 - Real AWS plan/account access, apply, state migration, and destroy must follow user authorization and reviewed plans.
-- Do not commit `terraform.tfvars`, AWS credentials, Terraform state/plan files, or runtime passwords.
+- Do not commit HCL or JSON tfvars (including auto-loaded files), AWS credentials, Terraform state/plan files, or runtime passwords.
 - Keep EC2 private, access through SSM, and keep application/database ports internal to Compose.
 - The ALB HTTP listener must be limited to a restricted client IPv4 CIDR. The app security group accepts HTTP only from the ALB group.
 - Limit role permissions to SSM core functionality and writing logs in the app group. Use IMDSv2 and encrypted root EBS.

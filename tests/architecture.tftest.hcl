@@ -71,8 +71,18 @@ run "iam_logs_and_instance_hardening" {
   }
 
   assert {
-    condition     = aws_cloudwatch_metric_alarm.no_healthy_targets.metric_name == "HealthyHostCount" && aws_cloudwatch_metric_alarm.no_healthy_targets.treat_missing_data == "breaching" && aws_cloudwatch_metric_alarm.target_5xx.metric_name == "HTTPCode_Target_5XX_Count" && aws_cloudwatch_metric_alarm.instance_status.dimensions.InstanceId == aws_instance.app.id && length(jsondecode(aws_cloudwatch_dashboard.app.dashboard_body).widgets) == 3
-    error_message = "Dashboard and alarms must cover ALB health/errors and EC2 status."
+    condition     = aws_cloudwatch_metric_alarm.no_healthy_targets.metric_name == "HealthyHostCount" && aws_cloudwatch_metric_alarm.no_healthy_targets.treat_missing_data == "breaching" && aws_cloudwatch_metric_alarm.target_5xx.metric_name == "HTTPCode_Target_5XX_Count" && aws_cloudwatch_metric_alarm.instance_status.metric_name == "StatusCheckFailed" && aws_cloudwatch_metric_alarm.instance_status.dimensions.InstanceId == aws_instance.app.id
+    error_message = "Alarms must cover ALB health/errors and EC2 status."
+  }
+
+  assert {
+    condition     = length(jsondecode(aws_cloudwatch_dashboard.app.dashboard_body).widgets) == 4 && toset([for widget in jsondecode(aws_cloudwatch_dashboard.app.dashboard_body).widgets : widget.properties.metrics[0][1]]) == toset(["HealthyHostCount", "HTTPCode_Target_5XX_Count", "CPUUtilization", "StatusCheckFailed"])
+    error_message = "Dashboard must include all four intended ALB and EC2 metrics."
+  }
+
+  assert {
+    condition     = one([for widget in jsondecode(aws_cloudwatch_dashboard.app.dashboard_body).widgets : widget.properties.metrics[0] if widget.properties.metrics[0][1] == "StatusCheckFailed"]) == ["AWS/EC2", "StatusCheckFailed", "InstanceId", aws_instance.app.id]
+    error_message = "Status check widget must monitor the private EC2 instance."
   }
 }
 
@@ -98,6 +108,22 @@ run "reject_subnet_outside_vpc" {
     private_subnet_cidrs = ["10.1.11.0/24", "10.0.12.0/24"]
   }
   expect_failures = [aws_vpc.main]
+}
+
+run "reject_reserved_alb_name" {
+  command = plan
+  variables {
+    project_name = "internal"
+  }
+  expect_failures = [var.project_name]
+}
+
+run "reject_reserved_alb_name_prefix" {
+  command = plan
+  variables {
+    project_name = "internal-lab"
+  }
+  expect_failures = [var.project_name]
 }
 
 override_resource {

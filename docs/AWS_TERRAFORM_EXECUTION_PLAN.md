@@ -1,6 +1,6 @@
 # AWS Terraform Execution Plan
 
-Status: implementation and offline validation; real AWS execution pending.
+Status: implementation, offline validation and initial Draft PR CI verified; real AWS execution pending. See [remediation evidence](REMEDIATION.md#remote-ci-evidence) for the commit-specific CI record.
 
 ## Phase 0 — Prepare and review
 
@@ -19,7 +19,7 @@ Status: implementation and offline validation; real AWS execution pending.
 ## Phase 2 — Review infrastructure plan
 
 - Confirm two standard AZs, four CIDRs inside the VPC, public ALB / private target, NAT in public AZ 1, no instance public IP or inbound SSH, ALB-only target SG, IMDSv2, encrypted EBS, SSM instance profile and scoped log writes.
-- Review `terraform plan -out=lab.tfplan` and `terraform show lab.tfplan` after explicit permission for live account access. Do not apply unreviewed or stale plans. Migration from earlier single public subnet design may replace EC2 and its local data.
+- Review `terraform plan -out=lab.tfplan` and `terraform show lab.tfplan` after explicit permission for live account access. Do not apply unreviewed or stale plans. Migration from the earlier single public subnet design requires replacement of an existing EC2 and app security group. Check instance-local data backup, downtime and removed public-IP/DNS outputs as described in the [runbook](../RUNBOOK.md#future-authorized-deployment).
 - Record cost estimate, plan summary, expected resource changes and approval.
 
 ## Phase 3 — Authorized deployment and smoke verification

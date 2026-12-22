@@ -22,7 +22,7 @@ The native tests use plan-only mock resources. The bootstrap script checks the r
 2. Set `allowed_http_cidr` in ignored `terraform.tfvars` to your public IPv4 /32. Select a reviewed image digest when available.
 3. Run `terraform init` for the chosen local/remote state backend. Verify account, region and existing state before a real plan.
 4. Save and review a plan using `terraform plan -out=lab.tfplan` and `terraform show lab.tfplan`. Expect billable NAT Gateway, EIP/public IPv4, ALB, EC2 and EBS. Apply requires separate approval.
-5. For existing state from the old public EC2 configuration, remove obsolete `key_name`, `allowed_ssh_cidr`, and `public_subnet_cidr` inputs. Map the original CIDR to the first public subnet if customized. The moved blocks preserve addresses for the first public subnet and association; the EC2 and app security group may be replaced. Back up data/state before approving a migration plan. Bootstrap replacement can discard the local PostgreSQL volume.
+5. For existing state from the old public EC2 configuration, remove obsolete `key_name`, `allowed_ssh_cidr`, and `public_subnet_cidr` inputs. Map the original CIDR to the first public subnet if customized. The moved blocks preserve Terraform addresses for the first public subnet and association. Moving an existing public EC2 into the private subnet requires EC2 replacement; the changed app security-group name prefix also requires security-group replacement. Back up state and any instance-local data before approving a migration plan. Review the actual replacement actions and potential downtime. Bootstrap changes can also replace the instance (`user_data_replace_on_change = true`); the local PostgreSQL volume is on the instance's root EBS filesystem and may be lost on termination. Update dependent scripts: `instance_public_ip` and `instance_public_dns` are removed; use `app_url` (ALB), `instance_id` (SSM) and `instance_private_ip`.
 
 ## Access and checks after an authorized deployment
 
@@ -45,7 +45,7 @@ sudo docker compose --env-file .env --env-file logging.env ps
 curl -fsS http://127.0.0.1/readyz
 ```
 
-Check ALB target health in AWS, confirm three CloudWatch alarm states and dashboard metrics, and check the pre-created container log group. Do not print `.env` or expanded Compose configuration containing the database password. Use synthetic records only. During an approved isolated fault drill, stop only the lab database, record readiness failure and ALB alarm behavior, then restart it and verify recovery. Do not claim 503 semantics from the ALB if all targets are unhealthy; ALB may route to unhealthy targets. Record actual responses.
+Check ALB target health in AWS, confirm three CloudWatch alarm states and four dashboard widgets (ALB healthy targets, target 5xx, EC2 CPU and EC2 status-check failures), and check the pre-created container log group. Do not print `.env` or expanded Compose configuration containing the database password. Use synthetic records only. During an approved isolated fault drill, stop only the lab database, record readiness failure and ALB alarm behavior, then restart it and verify recovery. Do not claim 503 semantics from the ALB if all targets are unhealthy; ALB may route to unhealthy targets. Record actual responses.
 
 ## Troubleshooting
 
@@ -67,4 +67,4 @@ The existing S3/DynamoDB backend remains a separate bootstrap stack. Configure `
 
 ## Secrets and configuration
 
-Never commit actual tfvars, state, plan output, AWS credentials, runtime database passwords or company data. Dependency lock files are intentionally tracked. See [README](README.md), [execution plan](docs/AWS_TERRAFORM_EXECUTION_PLAN.md) and [remediation log](docs/REMEDIATION.md).
+Never commit actual HCL or JSON tfvars (including auto-loaded variable files), state, plan output, AWS credentials, runtime database passwords or company data. Dependency lock files are intentionally tracked. See [README](README.md), [execution plan](docs/AWS_TERRAFORM_EXECUTION_PLAN.md) and [remediation log](docs/REMEDIATION.md).

@@ -4,6 +4,7 @@
 *.tfstate.*
 *.tfplan
 *.tfvars
+*.tfvars.json
 !*.tfvars.example
 backend.tf
 crash.log

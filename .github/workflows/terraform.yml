@@ -6,16 +6,25 @@ on:
   pull_request:
     branches: [main]
 
+permissions:
+  contents: read
+
 jobs:
   validate:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Setup Terraform
         uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.17.3
+          terraform_wrapper: false
 
       - name: Terraform fmt
         run: terraform fmt -check -recursive
@@ -25,6 +34,12 @@ jobs:
 
       - name: Terraform validate app stack
         run: terraform validate
+
+      - name: Mocked plan tests (no AWS credentials)
+        run: terraform test -no-color
+
+      - name: Render and validate instance bootstrap
+        run: python3 scripts/check-bootstrap.py
 
       - name: Terraform init remote state stack
         working-directory: remote-state

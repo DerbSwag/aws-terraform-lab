@@ -1,8 +1,11 @@
 .terraform/
 *.tfstate
 *.tfstate.backup
+*.tfstate.*
+*.tfplan
 *.tfvars
 !*.tfvars.example
 backend.tf
-.terraform.lock.hcl
 crash.log
+crash.*.log
+.env

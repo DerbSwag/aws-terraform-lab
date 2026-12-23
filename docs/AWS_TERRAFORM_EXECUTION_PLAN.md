@@ -1,281 +1,35 @@
 # AWS Terraform Execution Plan
 
-Status: planned  
-Last updated: 2026-07-30
+Status: implementation, offline validation and initial Draft PR CI verified; real AWS execution pending. See [remediation evidence](REMEDIATION.md#remote-ci-evidence) for the commit-specific CI record.
 
-This document tracks the practical execution plan for moving the AWS Terraform Lab from validated code and documentation to real AWS resources.
+## Phase 0 — Prepare and review
 
-The lab should stay cost-aware, public-safe, and easy to destroy.
+- Confirm an intended lab-only AWS account and region, operator authentication and MFA. Avoid root credentials.
+- Set a budget. Estimate EC2/EBS, NAT Gateway (hourly and processing), public IPv4, ALB (hourly and LCU), CloudWatch logs/metrics and data transfer with the AWS Pricing Calculator.
+- Use an operator role with scoped permissions for VPC, EC2, ELBv2, IAM role/profile creation and PassRole, CloudWatch Logs/alarms/dashboard, plus state access if using remote state. No operator IAM identities or credentials are created by this code.
+- Enter the intended client /32 and optional existing SNS notification ARN into ignored tfvars. Review mutable images versus immutable digest.
+- Run the no-credentials validation commands in the root README. Review actual AWS account and region with `aws sts get-caller-identity` only in a future authorized session.
 
-## Current Status
+## Phase 1 — Optional state backend (separate stack)
 
-Completed:
+- Review existing `remote-state/` configuration and unique bucket name. The legacy DynamoDB lock-table pattern is retained for the existing lab example.
+- Review an actual plan before separately authorized backend creation.
+- If migrating, check source/destination, back up state securely and confirm the new backend before migration; do not destroy backend resources with dependent state.
 
-- Phase 1: AWS Terraform Foundation
-- Phase 2: Terraform Remote State code and documentation
-- GitHub Actions validation for app stack and remote-state stack
-- Gitleaks secret scan
+## Phase 2 — Review infrastructure plan
 
-Not yet applied on AWS:
+- Confirm two standard AZs, four CIDRs inside the VPC, public ALB / private target, NAT in public AZ 1, no instance public IP or inbound SSH, ALB-only target SG, IMDSv2, encrypted EBS, SSM instance profile and scoped log writes.
+- Review `terraform plan -out=lab.tfplan` and `terraform show lab.tfplan` after explicit permission for live account access. Do not apply unreviewed or stale plans. Migration from the earlier single public subnet design requires replacement of an existing EC2 and app security group. Check instance-local data backup, downtime and removed public-IP/DNS outputs as described in the [runbook](../RUNBOOK.md#future-authorized-deployment).
+- Record cost estimate, plan summary, expected resource changes and approval.
 
-- S3 backend bucket
-- DynamoDB lock table
-- EC2 app stack
-- ALB
-- RDS PostgreSQL
+## Phase 3 — Authorized deployment and smoke verification
 
-## Phase 0: AWS Account Preparation
+After separate approval, deploy reviewed plan. Follow the runbook to check target health, HTTP /healthz and /readyz, SSM access, no public IP/SSH/database port exposure, log streams, CloudWatch dashboard and alarm states. Run a bounded synthetic CRUD and database outage/recovery drill only against the disposable lab. Record actual results and any unexpected behavior. An SNS action is optional and requires an existing approved topic.
 
-Goal: prepare AWS safely before running `terraform apply`.
+## Phase 4 — Cleanup
 
-Tasks:
+Review a destroy plan and obtain separate permission before destroying. Check for costs/resources including NAT, EIP, ALB, EC2/EBS, log group and alarms/dashboard. Clean up app before any backend; preserve state until all dependent resources are resolved.
 
-- Confirm AWS account access.
-- Enable MFA for the root account.
-- Create a cost budget or billing alert.
-- Choose primary region: `ap-southeast-1`.
-- Create or choose an EC2 key pair in the target region.
+## Future scope
 
-Validation:
-
-```bash
-aws sts get-caller-identity
-aws configure list
-terraform version
-```
-
-Safety notes:
-
-- Do not use root credentials for Terraform.
-- Do not commit AWS credentials, SSH keys, `.tfvars`, `backend.tf`, or state files.
-
-## Phase 1: IAM For Terraform
-
-Goal: create an IAM user or role for this lab.
-
-Required access areas:
-
-- S3 for remote state
-- DynamoDB for state locking
-- VPC, subnet, route table, internet gateway
-- EC2, security groups, key pair lookup
-- ALB later
-- RDS later
-
-Recommended approach:
-
-- Start with a lab-only IAM principal.
-- Use least privilege where practical.
-- Rotate or delete access keys after the lab if not needed.
-
-Validation:
-
-```bash
-aws sts get-caller-identity
-aws s3 ls
-```
-
-## Phase 2: Apply Remote State
-
-Goal: create the backend resources used by the app stack.
-
-Commands:
-
-```bash
-cd remote-state
-cp terraform.tfvars.example terraform.tfvars
-```
-
-Edit `terraform.tfvars`:
-
-```hcl
-aws_region        = "ap-southeast-1"
-project_name      = "devops-lab"
-state_bucket_name = "globally-unique-state-bucket-name"
-lock_table_name   = "devops-lab-terraform-locks"
-```
-
-Apply:
-
-```bash
-terraform init
-terraform fmt -recursive
-terraform validate
-terraform plan
-terraform apply
-terraform output
-```
-
-Expected resources:
-
-- S3 bucket with versioning
-- S3 server-side encryption
-- S3 public access block
-- DynamoDB lock table with `LockID` hash key
-
-Evidence to capture:
-
-- `terraform output`
-- S3 bucket exists
-- DynamoDB table exists
-- GitHub Actions still passing
-
-## Phase 3: Migrate App Stack To Remote State
-
-Goal: move the app stack from local state to S3 remote state with DynamoDB locking.
-
-Commands:
-
-```bash
-cd ..
-cp backend.tf.example backend.tf
-```
-
-Edit `backend.tf` with the actual values from Phase 2:
-
-```hcl
-bucket         = "YOUR_STATE_BUCKET"
-region         = "ap-southeast-1"
-dynamodb_table = "YOUR_LOCK_TABLE"
-```
-
-Migrate:
-
-```bash
-terraform init -migrate-state
-terraform plan
-```
-
-Validation:
-
-- Terraform initializes with S3 backend.
-- Terraform plan is stable.
-- State file appears in the S3 bucket.
-- Locking works during Terraform operations.
-
-Safety notes:
-
-- Confirm bucket, key, region, and lock table before approving migration.
-- Do not delete backend resources after migration unless the app state is destroyed, migrated, or backed up.
-
-## Phase 4: Apply App Stack
-
-Goal: deploy the current VPC, EC2, Docker, FastAPI, and Nginx lab stack.
-
-Commands:
-
-```bash
-cp terraform.tfvars.example terraform.tfvars
-terraform init
-terraform validate
-terraform plan
-terraform apply
-terraform output
-```
-
-Validation:
-
-```bash
-terraform output app_url
-curl "$(terraform output -raw app_url)"
-```
-
-Expected:
-
-- EC2 instance is running.
-- HTTP port `80` is reachable.
-- FastAPI port `8000` is not public.
-- SSH is restricted to `allowed_ssh_cidr`.
-
-## Phase 5: ALB Lab
-
-Goal: move public HTTP entry point from EC2 public IP to ALB DNS.
-
-Scope:
-
-- Add at least two public subnets across availability zones.
-- Create ALB.
-- Create target group.
-- Create listener on port `80`.
-- Split security groups:
-  - `alb_sg`: receives HTTP from the internet.
-  - `app_sg`: receives HTTP only from `alb_sg`.
-- Output `alb_dns_name`.
-
-Validation:
-
-```bash
-terraform output alb_dns_name
-curl "http://$(terraform output -raw alb_dns_name)"
-```
-
-Security target:
-
-- EC2 should no longer accept public HTTP directly from `0.0.0.0/0`.
-- HTTP should flow through ALB.
-
-## Phase 6: Private Subnet And RDS PostgreSQL
-
-Goal: add a private database tier.
-
-Scope:
-
-- Add private subnets.
-- Add DB subnet group.
-- Add RDS PostgreSQL.
-- Add DB security group.
-- Allow database access only from the app security group.
-- Use sensitive variables for DB credentials.
-- Keep `.tfvars` ignored.
-
-Validation:
-
-- RDS is not publicly accessible.
-- App tier can connect to RDS.
-- DB security group does not allow public inbound access.
-
-## Phase 7: Cleanup And Cost Control
-
-Default cleanup order:
-
-```bash
-terraform destroy
-cd remote-state
-terraform destroy
-```
-
-Important rule:
-
-Destroy app stacks first. Destroy `remote-state/` last.
-
-Before destroying remote state:
-
-- Confirm app stack no longer uses the backend.
-- Confirm state has been backed up or is no longer needed.
-- Confirm no other lab branch or machine depends on the same bucket/table.
-
-## Portfolio Notes
-
-Public-safe wording:
-
-- Use "hands-on AWS IaC lab".
-- Use "remote state bootstrap pattern".
-- Use "ALB/RDS planned practice" until resources are actually applied and validated.
-
-Avoid:
-
-- Real AWS account IDs
-- Access keys
-- Private IPs or office IPs
-- Real backend bucket names if they identify the account or person
-- Screenshots with account details
-
-## Next Action
-
-When ready to continue:
-
-1. Prepare AWS account and budget alert.
-2. Configure AWS CLI credentials.
-3. Apply `remote-state/` only.
-4. Migrate app stack state.
-5. Start ALB implementation.
+RDS private DB with backup and recovery, TLS/ACM and DNS, autoscaling and per-AZ resilient NAT/egress, scoped operator automation, immutable images, monitoring of alarm delivery, and application authentication. Do not represent these as completed. The present architecture has a single instance and NAT gateway, a local database, and CIDR-scoped HTTP.

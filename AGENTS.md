@@ -2,77 +2,39 @@
 
 ## Project Overview
 
-AWS Infrastructure-as-Code learning lab using Terraform.
+AWS Infrastructure-as-Code learning lab with a two-AZ VPC, public ALB, private EC2, NAT egress, Docker Compose (FastAPI, Nginx, local PostgreSQL), SSM instance profile and CloudWatch. This is an isolated learning design, not production infrastructure. Remote state remains a separate S3/DynamoDB bootstrap example.
 
-Current scope:
+## Architecture and conventions
 
-- VPC
-- Public subnet
-- Internet Gateway
-- Route table
-- Security Group
-- EC2 Ubuntu instance
-- Docker Compose bootstrap
-- FastAPI and Nginx containers
-- Optional remote state bootstrap using S3 and DynamoDB
+- `network.tf`: VPC, public/private subnets, routes and NAT.
+- `load_balancer.tf`: ALB, target group, listener, restricted ingress and egress.
+- `main.tf`: provider, private EC2, encrypted EBS, IMDSv2 and user data.
+- `iam.tf`, `monitoring.tf`: instance role, logs, alarms and dashboard.
+- `variables.tf`, `outputs.tf`: validated inputs, ALB URL and SSM outputs.
+- `tests/architecture.tftest.hcl`: mocked plan tests. Keep tests credential-free and plan-only.
+- `scripts/user_data.sh`, `scripts/check-bootstrap.py`: bootstrap and config checks.
 
-This is a hands-on AWS IaC lab, not a production system.
-
-## Tech Stack
-
-- Terraform HCL
-- AWS VPC, EC2, Security Groups, Internet Gateway
-- Docker and Docker Compose
-- Bash user data
-- GitHub Actions
-
-## Architecture
-
-```text
-main.tf                  -> VPC, subnet, route table, security group, EC2
-variables.tf             -> input variables
-outputs.tf               -> public IP, DNS, app URL, VPC ID
-backend.tf.example       -> S3 backend template for the app stack
-terraform.tfvars.example -> safe configuration template
-remote-state/            -> bootstrap stack for S3 state and DynamoDB locking
-scripts/user_data.sh     -> EC2 bootstrap script
-.github/workflows/       -> CI and secret scanning
-```
-
-## Commands
+## Validation
 
 ```bash
-terraform init
-terraform fmt -recursive
+terraform fmt -check -recursive
+terraform init -backend=false
 terraform validate
-terraform plan
-terraform apply
-terraform destroy
+terraform test -no-color
+python3 scripts/check-bootstrap.py
+terraform -chdir=remote-state init -backend=false
+terraform -chdir=remote-state validate
 ```
 
-Remote state bootstrap:
-
-```bash
-cd remote-state
-terraform init
-terraform validate
-terraform plan
-terraform apply
-```
+Commit provider lock files; avoid committing local Terraform artifacts. Update README, runbook and remediation/incident evidence for meaningful changes. Report actual test results and limitations.
 
 ## Security Rules
 
-- Do not commit `terraform.tfvars`.
-- Do not commit Terraform state files.
-- Do not use `0.0.0.0/0` for SSH.
-- Keep FastAPI port `8000` private; expose the app through Nginx on port `80`.
-- Prefer remote state before team or multi-machine use.
-- Do not destroy `remote-state/` before dependent app state is migrated, backed up, or destroyed.
-
-## Roadmap
-
-- Add ALB.
-- Add private subnets.
-- Add RDS PostgreSQL.
-- Add CloudWatch logs and alarms.
-- Update README architecture after each major change.
+- Real AWS plan/account access, apply, state migration, and destroy must follow user authorization and reviewed plans.
+- Do not commit HCL or JSON tfvars (including auto-loaded files), AWS credentials, Terraform state/plan files, or runtime passwords.
+- Keep EC2 private, access through SSM, and keep application/database ports internal to Compose.
+- The ALB HTTP listener must be limited to a restricted client IPv4 CIDR. The app security group accepts HTTP only from the ALB group.
+- Limit role permissions to SSM core functionality and writing logs in the app group. Use IMDSv2 and encrypted root EBS.
+- Keep lab data synthetic; never publish internal data/logs.
+- Do not destroy remote-state resources until dependent state is destroyed, migrated or backed up.
+- Document cost and single-instance/single-NAT limitations; no automatic deployment.

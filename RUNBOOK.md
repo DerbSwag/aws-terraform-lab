@@ -1,124 +1,70 @@
-# RUNBOOK - aws-terraform-lab
+# RUNBOOK – AWS Terraform Lab
 
-AWS Infrastructure-as-Code learning lab for Terraform, VPC, EC2, Docker, FastAPI, Nginx, and remote state practice.
+## Local checks
 
-Updated: 2026-07-30
-
-## Quick Reference
-
-| Item | Value |
-|------|-------|
-| Cloud | AWS |
-| IaC | Terraform |
-| App stack | VPC, public subnet, EC2, Docker, FastAPI, Nginx |
-| State backend | Optional S3 bucket and DynamoDB lock table |
-
-## App Stack Procedures
-
-### 1. Configure
+Run from the repository root with Terraform 1.17.3.
 
 ```bash
-cp terraform.tfvars.example terraform.tfvars
-```
-
-Edit `terraform.tfvars` with your AWS region, EC2 key pair, and restricted SSH CIDR.
-
-### 2. Deploy With Local State
-
-```bash
-terraform init
-terraform fmt -recursive
+terraform fmt -check -recursive
+terraform init -backend=false
 terraform validate
-terraform plan
-terraform apply
+terraform test -no-color
+python3 scripts/check-bootstrap.py
+terraform -chdir=remote-state init -backend=false
+terraform -chdir=remote-state validate
 ```
 
-### 3. Access App
+The native tests use plan-only mock resources. The bootstrap script checks the rendered template and Compose config without starting containers. No AWS credentials, state migration, live plan or apply are needed for these checks.
+
+## Future authorized deployment
+
+1. Review the [execution plan](docs/AWS_TERRAFORM_EXECUTION_PLAN.md), budget, region, quotas and AWS operator permissions.
+2. Set `allowed_http_cidr` in ignored `terraform.tfvars` to your public IPv4 /32. Select a reviewed image digest when available.
+3. Run `terraform init` for the chosen local/remote state backend. Verify account, region and existing state before a real plan.
+4. Save and review a plan using `terraform plan -out=lab.tfplan` and `terraform show lab.tfplan`. Expect billable NAT Gateway, EIP/public IPv4, ALB, EC2 and EBS. Apply requires separate approval.
+5. For existing state from the old public EC2 configuration, remove obsolete `key_name`, `allowed_ssh_cidr`, and `public_subnet_cidr` inputs. Map the original CIDR to the first public subnet if customized. The moved blocks preserve Terraform addresses for the first public subnet and association. Moving an existing public EC2 into the private subnet requires EC2 replacement; the changed app security-group name prefix also requires security-group replacement. Back up state and any instance-local data before approving a migration plan. Review the actual replacement actions and potential downtime. Bootstrap changes can also replace the instance (`user_data_replace_on_change = true`); the local PostgreSQL volume is on the instance's root EBS filesystem and may be lost on termination. Update dependent scripts: `instance_public_ip` and `instance_public_dns` are removed; use `app_url` (ALB), `instance_id` (SSM) and `instance_private_ip`.
+
+## Access and checks after an authorized deployment
 
 ```bash
 terraform output app_url
-terraform output instance_public_ip
-ssh -i ~/.ssh/key.pem ubuntu@<public-ip>
+curl -fsS "$(terraform output -raw app_url)/healthz"
+curl -fsS "$(terraform output -raw app_url)/readyz"
+aws ssm start-session --target "$(terraform output -raw instance_id)"
 ```
 
-### 4. Destroy App Stack
+Session Manager requires the SSM agent online, NAT egress, AWS CLI and Session Manager plugin, plus separate operator IAM authorization. The instance role is for the instance; grant operator sessions only to approved people and targets.
+
+Inside the SSM session:
 
 ```bash
-terraform destroy
+sudo cloud-init status --long
+sudo tail -n 80 /var/log/cloud-init-output.log
+cd /opt/app
+sudo docker compose --env-file .env --env-file logging.env ps
+curl -fsS http://127.0.0.1/readyz
 ```
 
-Destroy test resources after use to avoid unnecessary AWS cost.
-
-## Remote State Procedures
-
-### 1. Bootstrap Backend Resources
-
-```bash
-cd remote-state
-cp terraform.tfvars.example terraform.tfvars
-terraform init
-terraform fmt -recursive
-terraform validate
-terraform plan
-terraform apply
-terraform output
-```
-
-Record the S3 bucket name, DynamoDB table name, and AWS region from `terraform output`.
-
-### 2. Configure App Backend
-
-Return to the repository root:
-
-```bash
-cd ..
-cp backend.tf.example backend.tf
-```
-
-Edit `backend.tf` with the actual bucket, lock table, and region.
-
-### 3. Migrate Existing Local State
-
-```bash
-terraform init -migrate-state
-terraform plan
-```
-
-If prompted to copy state to the S3 backend, confirm only after checking the bucket, key, region, and DynamoDB table.
-
-### 4. Destroy Order Warning
-
-Use this order:
-
-1. Destroy or migrate app stacks that use the backend.
-2. Verify no active stack depends on the backend.
-3. Destroy the `remote-state/` stack only after app state is safe.
-
-Do not delete the S3 state bucket or DynamoDB lock table before the app stack is destroyed, migrated, or backed up.
+Check ALB target health in AWS, confirm three CloudWatch alarm states and four dashboard widgets (ALB healthy targets, target 5xx, EC2 CPU and EC2 status-check failures), and check the pre-created container log group. Do not print `.env` or expanded Compose configuration containing the database password. Use synthetic records only. During an approved isolated fault drill, stop only the lab database, record readiness failure and ALB alarm behavior, then restart it and verify recovery. Do not claim 503 semantics from the ALB if all targets are unhealthy; ALB may route to unhealthy targets. Record actual responses.
 
 ## Troubleshooting
 
 | Symptom | Check |
-|---------|-------|
-| `terraform init` fails | AWS credentials, provider download, backend config |
-| State lock error | Existing Terraform run, DynamoDB lock table, interrupted apply |
-| S3 bucket name error | Bucket names are globally unique; choose another name |
-| EC2 unreachable | Security group, public IP, key pair, route table |
-| App not reachable | Nginx container, Docker status, security group port 80 |
-| FastAPI port 8000 unreachable | Expected; port 8000 is internal, use Nginx on port 80 |
+| --- | --- |
+| Provider installation fails | Registry access, provider checksum, local disk and lock file |
+| SSM instance offline | Instance profile, SSM agent, NAT/default route, regional endpoints and HTTPS egress |
+| Target unhealthy | Cloud-init logs, container health, DB readiness, ALB-to-app security group, target registration |
+| App endpoint unavailable | Client IP allow-list, ALB listener/DNS, target state |
+| Log stream absent | EC2 role propagation, awslogs options, log group ARN and NAT |
+| Alarm without notifications | `alarm_action_arns` is empty by default; confirm an approved SNS topic if configured |
+| Port 22 or 8000 unreachable | Intended: SSM access and ALB-only HTTP |
 
-## Secrets And Safety
+## Cleanup and remote state
 
-- Do not commit AWS credentials.
-- Do not commit SSH private keys.
-- Do not commit `terraform.tfvars`.
-- Do not commit Terraform state files.
-- Do not use `0.0.0.0/0` for SSH.
-- Treat `backend.tf` as environment-specific local configuration.
+Use only the reviewed lab account/state. Review a destroy plan before any separately authorized destroy. Destroy app resources before backend resources; NAT, ALB, EIP and EBS are billable while retained. Confirm no orphaned resources and retain sufficient evidence.
 
-## Related Docs
+The existing S3/DynamoDB backend remains a separate bootstrap stack. Configure `remote-state/terraform.tfvars` with a unique bucket, validate and review its plan; only after a separately authorized apply may you copy `backend.tf.example` to ignored `backend.tf` and configure state migration. Verify the destination and backup before `terraform init -migrate-state`. Never delete a state bucket or locking table with dependent state.
 
-- `README.md` - architecture, setup, and learning notes
-- `backend.tf.example` - S3 backend template
-- `remote-state/` - bootstrap stack for S3 state and DynamoDB locking
-- `docs/AWS_TERRAFORM_EXECUTION_PLAN.md` - planned execution path from AWS account setup to ALB/RDS
+## Secrets and configuration
+
+Never commit actual HCL or JSON tfvars (including auto-loaded variable files), state, plan output, AWS credentials, runtime database passwords or company data. Dependency lock files are intentionally tracked. See [README](README.md), [execution plan](docs/AWS_TERRAFORM_EXECUTION_PLAN.md) and [remediation log](docs/REMEDIATION.md).
